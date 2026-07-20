@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+
+# PyInstaller
+build/
+dist/
+*.spec.bak
+*.manifest
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs & local runtime data
+logs/
+*.log
+
+# Stray driver cache (should never be committed)
+NVIDIA Corporation/
+
+# Local config / secret overrides
+config.local.json
+*.local.json
+
+# Dev screenshots (tools/ dev artifacts)
+tools/*.png

@@ -1,0 +1,18 @@
+# GUI Framework
+PySide6>=6.6.0
+
+# HTTP requests (for Ollama & DeepSeek API)
+requests>=2.31.0
+
+# Document parsing
+python-docx>=1.1.0
+PyPDF2>=3.0.0
+
+# Clipboard utilities
+pyperclip>=1.8.2
+
+# Global hotkeys (Windows)
+pynput>=1.7.6
+
+# Packaging
+pyinstaller>=6.0.0
