@@ -91,7 +91,7 @@ class DiamondLogo(QWidget):
         icon_path = Path(__file__).parent.parent / "assets" / "icon.png"
         if icon_path.exists():
             self._pixmap = QPixmap(str(icon_path)).scaled(
-                18, 18, Qt.AspectRatioMode.KeepScale, Qt.TransformationMode.SmoothTransformation
+                18, 18, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
             )
         self.update()
 
