@@ -40,6 +40,7 @@ a = Analysis(
     datas=[
         # 应用图标资源（HTML UI 已移除，原生控件不再需要）
         ('assets/icon.png', 'assets'),
+        ('assets/icon_light.png', 'assets'),
     ],
     hiddenimports=[
         'PySide6.QtSvg',

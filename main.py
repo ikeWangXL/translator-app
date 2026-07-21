@@ -23,6 +23,7 @@ else:
     BASE_DIR = Path(__file__).parent
 
 ICON_FILE = BASE_DIR / "assets" / "icon.png"
+ICON_FILE_LIGHT = BASE_DIR / "assets" / "icon_light.png"
 
 from PySide6.QtCore import Qt, QTimer, Signal, QAbstractNativeEventFilter
 from PySide6.QtGui import QAction, QIcon, QPixmap
@@ -449,23 +450,20 @@ class MainWindow(QMainWindow):
 
     # ---- 系统托盘 ----
 
+    def update_icon(self, theme: str = "dark"):
+        """根据主题同步更新窗口图标与托盘图标"""
+        icon_path = ICON_FILE_LIGHT if theme == "light" else ICON_FILE
+        if icon_path.exists():
+            icon = QIcon(str(icon_path))
+            self.setWindowIcon(icon)
+            if hasattr(self, "_tray_icon") and self._tray_icon:
+                self._tray_icon.setIcon(icon)
+            logger.info(f"[Main] 图标已切换至 {'亮色' if theme == 'light' else '暗色'}主题")
+
     def _setup_tray(self):
         """设置系统托盘"""
         self._tray_icon = QSystemTrayIcon(self)
-
-        # 托盘图标：优先使用应用图标文件，缺失时退回手绘方块
-        if ICON_FILE.exists():
-            self._tray_icon.setIcon(QIcon(str(ICON_FILE)))
-        else:
-            icon = QPixmap(32, 32)
-            icon.fill(Qt.GlobalColor.transparent)
-            from PySide6.QtGui import QPainter, QColor, QBrush
-            painter = QPainter(icon)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setBrush(QBrush(QColor("#F4CB80")))
-            painter.drawRoundedRect(2, 2, 28, 28, 6, 6)
-            painter.end()
-            self._tray_icon.setIcon(QIcon(icon))
+        self.update_icon("dark")  # 初始暗色图标
 
         # 托盘菜单
         tray_menu = QMenu()

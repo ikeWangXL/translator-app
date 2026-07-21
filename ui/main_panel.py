@@ -279,6 +279,8 @@ class MainPanel(QWidget):
         win = self.window()
         if win is not self and hasattr(win, "apply_backdrop"):
             self._backdrop_active = bool(win.apply_backdrop(self._acrylic_on, palette, self.theme))
+        if win is not self and hasattr(win, "update_icon"):
+            win.update_icon(self.theme)
 
         arrow = _make_combo_arrow(palette)
         self.setStyleSheet(build_qss(palette, arrow))
