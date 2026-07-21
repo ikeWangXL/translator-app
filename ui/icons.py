@@ -29,6 +29,10 @@ ICONS = {
     "trash": '<path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v4M9.2 6.5v4" fill="none" stroke="currentColor" stroke-width="1.4"/>',
     "eye": '<g fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="1.8"/></g>',
     "grip": '<path d="M12 4v8H4M12 8v4H8" fill="none" stroke="currentColor" stroke-width="1.4"/>',
+    "star": '<path d="M8 1.5l1.8 4.5 4.8.4-3.6 3.2 1.2 4.7L8 12.2l-4.2 2.6 1.2-4.7-3.6-3.2 4.8-.4L8 1.5z" fill="none" stroke="currentColor" stroke-width="1.3"/>',
+    "star_fill": '<path d="M8 1.5l1.8 4.5 4.8.4-3.6 3.2 1.2 4.7L8 12.2l-4.2 2.6 1.2-4.7-3.6-3.2 4.8-.4L8 1.5z" fill="currentColor" stroke="currentColor" stroke-width="1.3"/>',
+    "search": '<g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6.5" cy="6.5" r="4.3"/><path d="M10 10l3.8 3.8"/></g>',
+    "export": '<g fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1.5v9M4.5 6 8 9.5 11.5 6"/><path d="M2 12.5h12"/></g>',
 }
 
 

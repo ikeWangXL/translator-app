@@ -25,6 +25,7 @@ from backend.ocr import OCREngine
 from backend.document_parser import DocumentParser
 from backend.clipboard_monitor import ClipboardMonitor
 from backend.history import HistoryStore
+from backend.favorites import FavoritesStore
 
 
 def _cjk_ratio(text: str) -> float:
@@ -62,6 +63,10 @@ class Bridge(QObject):
     configUpdated = Signal()
     # 历史记录已更新
     historyUpdated = Signal()
+    # 收藏已变更
+    favoritesChanged = Signal()
+    # 当前翻译是否已收藏（用于 UI 星标初始状态）
+    favStatusReady = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -70,6 +75,7 @@ class Bridge(QObject):
         self._ocr_engine = OCREngine()
         self._clipboard_monitor = ClipboardMonitor(self._on_clipboard_change)
         self._history = HistoryStore()
+        self._favorites = FavoritesStore()
 
         # 最近一次翻译结果（防止复制结果触发剪贴板监听后循环翻译）
         self._last_translation: str = ""
@@ -433,9 +439,111 @@ class Bridge(QObject):
 
     @Slot()
     def clearHistory(self):
-        """JS 调用：清空全部历史记录"""
+        """清空全部历史记录"""
         self._history.clear()
         self.historyUpdated.emit()
+
+    # ---- 收藏 ----
+
+    @Slot(str, str, str, str, str)
+    def addFavorite(self, source: str, target: str, source_lang: str, target_lang: str, image_path: str):
+        """添加收藏（image_path 为空字符串表示无图片）"""
+        try:
+            self._favorites.add(source, target, source_lang, target_lang,
+                               image_path if image_path else None)
+            self.favoritesChanged.emit()
+            self.favStatusReady.emit(True)
+            logger.info("[Bridge] 已添加收藏")
+        except Exception as e:
+            logger.error(f"[Bridge] 添加收藏失败: {e}")
+
+    @Slot(str, str)
+    def checkFavStatus(self, source: str, target: str):
+        """检查当前翻译是否已收藏，通过 favStatusReady 信号异步返回"""
+        try:
+            status = self._favorites.is_favorited(source, target)
+            self.favStatusReady.emit(status)
+        except Exception as e:
+            logger.error(f"[Bridge] 检查收藏状态失败: {e}")
+
+    @Slot(str, str, result=bool)
+    def isFavorited(self, source: str, target: str) -> bool:
+        """同步检查是否已收藏"""
+        try:
+            return self._favorites.is_favorited(source, target)
+        except Exception:
+            return False
+
+    @Slot(str)
+    def removeFavorite(self, record_id: str):
+        """删除收藏（按 ID）"""
+        try:
+            self._favorites.remove(record_id)
+            self.favoritesChanged.emit()
+            logger.info(f"[Bridge] 已删除收藏 {record_id}")
+        except Exception as e:
+            logger.error(f"[Bridge] 删除收藏失败: {e}")
+
+    @Slot(str, str)
+    def removeFavoriteByContent(self, source: str, target: str):
+        """删除收藏（按原文+译文匹配）"""
+        try:
+            for r in self._favorites.list():
+                if r.get("source") == source and r.get("target") == target:
+                    self._favorites.remove(r["id"])
+                    break
+            self.favoritesChanged.emit()
+        except Exception as e:
+            logger.error(f"[Bridge] 删除收藏失败: {e}")
+
+    @Slot(result=str)
+    def getFavorites(self) -> str:
+        """获取全部收藏（JSON）"""
+        try:
+            records = [{k: v for k, v in r.items() if k != "image"}
+                       | {"has_image": bool(r.get("image"))}
+                       for r in self._favorites.list()]
+            return json.dumps(records, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[Bridge] 读取收藏失败: {e}")
+            return "[]"
+
+    @Slot(str, result=str)
+    def searchFavorites(self, query: str) -> str:
+        """搜索收藏（JSON）"""
+        try:
+            q = (query or "").strip()
+            results = self._favorites.search(q) if q else self._favorites.list()
+            records = [{k: v for k, v in r.items() if k != "image"}
+                       | {"has_image": bool(r.get("image"))}
+                       for r in results]
+            return json.dumps(records, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[Bridge] 搜索收藏失败: {e}")
+            return "[]"
+
+    @Slot(str, result=str)
+    def getFavoriteImage(self, record_id: str) -> str:
+        """获取收藏缩略图 data URI"""
+        return self._favorites.get_image_data(record_id)
+
+    @Slot(str, result=str)
+    def exportFavoritesMd(self, path: str) -> str:
+        """导出收藏为 Markdown，返回结果描述"""
+        try:
+            n = self._favorites.export_markdown(path)
+            return f"已导出 {n} 条收藏到 Markdown"
+        except Exception as e:
+            return f"导出失败: {e}"
+
+    @Slot(str, result=str)
+    def exportFavoritesCsv(self, path: str) -> str:
+        """导出收藏为 CSV，返回结果描述"""
+        try:
+            n = self._favorites.export_csv(path)
+            return f"已导出 {n} 条收藏到 CSV"
+        except Exception as e:
+            return f"导出失败: {e}"
 
     @Slot(result=str)
     def getConfig(self) -> str:

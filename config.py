@@ -45,6 +45,8 @@ DEFAULT_CONFIG = {
     # 智能目标语言：源文已是目标语言时自动改用备用语言
     "smart_target": True,
     "fallback_target_lang": "en",
+    # 历史记录上限
+    "history_max_records": 50,
     # 窗口行为
     "minimize_to_tray": True,
     # 悬浮窗行为

@@ -34,7 +34,7 @@ from ui.widgets import (
 )
 from ui.titlebar import TitleBar
 from ui.lightbox import LightBox
-from ui.history import HistoryPanel
+from ui.history import HistoryPanel, StarButton
 from ui.settings import SettingsPanel
 
 
@@ -64,6 +64,10 @@ class MainPanel(QWidget):
         self._hk_sel = "ctrl+alt+1"
         self._acrylic_on = True
         self._backdrop_active = False
+        # 当前翻译内容（用于收藏）
+        self._last_source = ""
+        self._last_target = ""
+        self._last_image = ""
 
         self._build_ui()
         self._build_overlays()
@@ -162,6 +166,8 @@ class MainPanel(QWidget):
         self.result_count = QLabel("", self.result_area)
         self.result_count.setObjectName("resultCount")
         self.result_count.setFont(_mono_font())
+        self.btn_fav = StarButton(False, self.result_area)
+        self.btn_fav.setToolTip("收藏翻译结果")
         self.btn_copy = IconButton("copy", "复制结果", size=0, icon_px=13,
                                    kind="mini", text="复制", parent=self.result_area)
         self.btn_copy.setFixedHeight(24)
@@ -169,6 +175,7 @@ class MainPanel(QWidget):
                                     kind="mini", parent=self.result_area)
         res_head.addWidget(lb)
         res_head.addWidget(self.result_count)
+        res_head.addWidget(self.btn_fav)
         res_head.addStretch(1)
         res_head.addWidget(self.btn_copy)
         res_head.addWidget(self.btn_clear)
@@ -208,6 +215,7 @@ class MainPanel(QWidget):
         self.input_wrap.edit.translateRequested.connect(self.do_translate)
         self.input_wrap.edit.imagePasteRequested.connect(self._on_paste_image)
         self.result_image.clicked.connect(self._open_result_image)
+        self.btn_fav.toggled.connect(self._on_fav_toggled)
 
         tb = self.titlebar
         tb.btn_pin.clicked.connect(self.toggle_pin)
@@ -291,6 +299,8 @@ class MainPanel(QWidget):
         self.grip.set_palette(palette)
         for sw in self.settings_panel.findChildren(Switch):
             sw.set_palette(palette)
+        for sb in self.findChildren(StarButton):
+            sb.set_palette(palette)
 
         ph = _qc(palette["t30"])
         text_widgets = [self.input_wrap.edit] + self.settings_panel.findChildren(QLineEdit)
@@ -437,6 +447,12 @@ class MainPanel(QWidget):
         self._set_pending(False)
         self.result_text.setPlainText(text)
         self.result_count.setText(f"{len(text)} 字")
+        # 追踪当前翻译内容
+        self._last_source = self.input_wrap.edit.toPlainText().strip()
+        self._last_target = text.strip()
+        # 检查收藏状态
+        if self._last_source and self._last_target:
+            self.bridge.checkFavStatus(self._last_source, self._last_target)
 
     def _show_result_area(self):
         self.result_area.show()
@@ -477,6 +493,7 @@ class MainPanel(QWidget):
         if "未检测到文字" in text:
             self.show_toast("图片中未检测到文字", error=True)
             return
+        self._last_image = ""  # OCR 文本追踪完成，清空旧引用
         self.input_wrap.edit.setPlainText(text)
         self._show_result_area()
         self._begin_stream()
@@ -536,14 +553,34 @@ class MainPanel(QWidget):
         self.btn_copy.style().unpolish(self.btn_copy)
         self.btn_copy.style().polish(self.btn_copy)
 
+    # ---------- 收藏 ----------
+
+    def _on_fav_toggled(self, favorited: bool):
+        if not self._last_source or not self._last_target:
+            return
+        if favorited:
+            self.bridge.addFavorite(
+                self._last_source, self._last_target,
+                self.source_lang, self.target_lang,
+                self._last_image,
+            )
+            self.show_toast("已收藏 ★")
+        else:
+            self.bridge.removeFavoriteByContent(self._last_source, self._last_target)
+            self.show_toast("已取消收藏")
+
     def reset_all(self):
         self._streaming = False
         self._stream_buf = ""
+        self._last_source = ""
+        self._last_target = ""
+        self._last_image = ""
         self.result_area.hide()
         self._hide_result_image()
         self._set_pending(False)
         self.result_text.clear()
         self.result_count.setText("")
+        self.btn_fav.set_favorited(False)
         self.hide_loading()
 
     # ---------- 历史 ----------
@@ -625,6 +662,8 @@ class MainPanel(QWidget):
         b.errorOccurred.connect(self._on_error)
         b.configUpdated.connect(self.load_config)
         b.historyUpdated.connect(self._on_history_updated)
+        b.favoritesChanged.connect(self._on_favorites_changed)
+        b.favStatusReady.connect(self._on_fav_status)
 
     def _on_clipboard(self, text: str):
         self.input_wrap.edit.setPlainText(text)
@@ -637,6 +676,13 @@ class MainPanel(QWidget):
     def _on_history_updated(self):
         if self.history_panel.isVisible():
             self.history_panel.reload()
+
+    def _on_favorites_changed(self):
+        if self.history_panel.isVisible():
+            self.history_panel.reload()
+
+    def _on_fav_status(self, favorited: bool):
+        self.btn_fav.set_favorited(favorited)
 
     # ---------- 布局 ----------
 
