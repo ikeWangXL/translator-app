@@ -2,10 +2,11 @@
 """
 翻译助手 — 应用图标生成器
 
-设计语言「纸与墨」的图标化：
+设计语言「翻译之桥」：
 - 深乌木圆角方砖（微妙垂直渐变）
-- 一条横贯的淡金发丝线（呼应结果区的分隔线工艺）
-- 中央一枚切面菱形宝石（上浅下深双色调，呼应标题栏菱形标记）
+- 一道流畅的金色拱桥横贯画布——寓意「翻译即连接」
+- 拱顶嵌一枚明亮菱形「拱心石」——翻译的精确与工艺
+- 桥下暗金色倒影弧线——回声/对偶（源文与译文的呼应）
 
 用法：
     python tools/make_icon.py        # 生成 assets/icon.png + 各尺寸 PNG
@@ -24,74 +25,130 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPen,
+    QRadialGradient,
 )
 
 ASSETS = Path(__file__).parent.parent / "assets"
 
-# 配色（与 style.css 乌木主题一致）
-UMBER_HI = "#302114"
-UMBER_LO = "#22160c"
-GOLD_HI = "#f9daa0"
-GOLD_LO = "#eec27a"
-GOLD_LINE = QColor(244, 203, 128, 96)
-GOLD_EDGE = QColor(244, 203, 128, 40)
+# 配色（与乌木主题 accent 色调一致）
+TILE_HI = QColor("#302114")       # 方砖顶部
+TILE_LO = QColor("#1e130a")       # 方砖底部
+GOLD_BORDER = QColor(244, 203, 128, 45)   # 边框金线
+GOLD_OUTER = QColor("#e4b460")    # 拱桥外缘（暖金）
+GOLD_INNER = QColor("#f9daa0")    # 拱桥内缘（亮金）= 主题 accent_hi
+GOLD_REFLECTION = QColor(244, 203, 128, 28)  # 桥下倒影
+KEYSTONE_TOP = QColor("#fff8e7")   # 拱心石顶（近乎白）
+KEYSTONE_MID = QColor("#f9daa0")   # 拱心石腰
+KEYSTONE_BOT = QColor("#c8943a")   # 拱心石底
+KEYSTONE_EDGE = QColor(255, 248, 231, 60)  # 拱心石描边
+GLOW_CENTER = QColor(244, 203, 128, 20)     # 中心光晕
+GLOW_EDGE = QColor(244, 203, 128, 0)
 
 
 def draw_icon(size: int) -> QImage:
-    """绘制指定尺寸的图标"""
+    """绘制指定尺寸的「翻译之桥」图标"""
     img = QImage(size, size, QImage.Format.Format_ARGB32)
     img.fill(Qt.GlobalColor.transparent)
 
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    u = size / 512.0
 
-    u = size / 512.0  # 以 512 为基准的缩放因子
-
-    # ---- 乌木方砖 ----
+    # ═══════════════════════════════════════════════
+    # 方砖底板
+    # ═══════════════════════════════════════════════
     tile = QPainterPath()
     tile.addRoundedRect(QRectF(16 * u, 16 * u, 480 * u, 480 * u), 110 * u, 110 * u)
-    grad = QLinearGradient(0, 16 * u, 0, 496 * u)
-    grad.setColorAt(0, QColor(UMBER_HI))
-    grad.setColorAt(1, QColor(UMBER_LO))
-    p.fillPath(tile, QBrush(grad))
 
-    # 边缘一圈极细的金色描边（精致感）
-    edge_pen = QPen(GOLD_EDGE)
-    edge_pen.setWidthF(3 * u)
-    p.setPen(edge_pen)
+    # 垂直渐变：上浅下深
+    bg_grad = QLinearGradient(16 * u, 16 * u, 16 * u, 496 * u)
+    bg_grad.setColorAt(0, TILE_HI)
+    bg_grad.setColorAt(1, TILE_LO)
+    p.fillPath(tile, QBrush(bg_grad))
+
+    # 中心光晕（拱桥后方柔光）
+    glow = QRadialGradient(256 * u, 256 * u, 220 * u)
+    glow.setColorAt(0, GLOW_CENTER)
+    glow.setColorAt(1, GLOW_EDGE)
+    p.fillPath(tile, QBrush(glow))
+
+    # 极细金边
+    border_pen = QPen(GOLD_BORDER)
+    border_pen.setWidthF(2.5 * u)
+    p.setPen(border_pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawPath(tile)
 
-    # ---- 横贯发丝线 ----
-    line_pen = QPen(GOLD_LINE)
-    line_pen.setWidthF(6 * u)
-    line_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    p.setPen(line_pen)
-    p.drawLine(QPointF(88 * u, 256 * u), QPointF(424 * u, 256 * u))
+    # ═══════════════════════════════════════════════
+    # 拱桥（主视觉元素）
+    # ═══════════════════════════════════════════════
+    # 三次贝塞尔：从两侧向上拱起，控制点决定弧度
+    bridge = QPainterPath()
+    bridge.moveTo(130 * u, 320 * u)                         # 左脚
+    bridge.cubicTo(130 * u, 172 * u, 382 * u, 172 * u,      # 控制点
+                   382 * u, 320 * u)                         # 右脚
 
-    # ---- 切面菱形（上浅下深） ----
-    cx, cy, r = 256 * u, 256 * u, 118 * u
+    # 外缘（较深暖金，给桥体厚度感）
+    bp_outer = QPen(GOLD_OUTER)
+    bp_outer.setWidthF(24 * u)
+    bp_outer.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(bp_outer)
+    p.drawPath(bridge)
 
-    upper = QPainterPath()
-    upper.moveTo(QPointF(cx, cy - r))
-    upper.lineTo(QPointF(cx + r, cy))
-    upper.lineTo(QPointF(cx - r, cy))
-    upper.closeSubpath()
-    p.fillPath(upper, QBrush(QColor(GOLD_HI)))
+    # 内缘（亮金高光线，沿桥脊走）
+    bp_inner = QPen(GOLD_INNER)
+    bp_inner.setWidthF(6 * u)
+    bp_inner.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(bp_inner)
+    p.drawPath(bridge)
 
-    lower = QPainterPath()
-    lower.moveTo(QPointF(cx - r, cy))
-    lower.lineTo(QPointF(cx + r, cy))
-    lower.lineTo(QPointF(cx, cy + r))
-    lower.closeSubpath()
-    p.fillPath(lower, QBrush(QColor(GOLD_LO)))
+    # ═══════════════════════════════════════════════
+    # 桥下倒影弧线（源文与译文的回声/对偶）
+    # ═══════════════════════════════════════════════
+    reflection = QPainterPath()
+    reflection.moveTo(130 * u, 355 * u)
+    reflection.cubicTo(130 * u, 285 * u, 382 * u, 285 * u,
+                       382 * u, 355 * u)
+
+    rp = QPen(GOLD_REFLECTION)
+    rp.setWidthF(10 * u)
+    rp.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.setPen(rp)
+    p.drawPath(reflection)
+
+    # ═══════════════════════════════════════════════
+    # 拱心石（菱形，桥的最高点）
+    # ═══════════════════════════════════════════════
+    cx, cy = 256 * u, 207 * u        # 拱顶坐标
+    r = 27 * u
+
+    keystone = QPainterPath()
+    keystone.moveTo(cx, cy - r)                  # 顶
+    keystone.lineTo(cx + r * 0.75, cy)           # 右
+    keystone.lineTo(cx, cy + r * 0.58)           # 底
+    keystone.lineTo(cx - r * 0.75, cy)           # 左
+    keystone.closeSubpath()
+
+    # 菱形渐变：顶白 → 腰金 → 底深金
+    kg = QLinearGradient(cx, cy - r, cx, cy + r * 0.58)
+    kg.setColorAt(0.0, KEYSTONE_TOP)
+    kg.setColorAt(0.5, KEYSTONE_MID)
+    kg.setColorAt(1.0, KEYSTONE_BOT)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.fillPath(keystone, QBrush(kg))
+
+    # 菱形极细描边
+    ke = QPen(KEYSTONE_EDGE)
+    ke.setWidthF(1.5 * u)
+    p.setPen(ke)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPath(keystone)
 
     p.end()
     return img
 
 
 def main():
-    # QImage 绘制需要 GuiApplication 上下文
     from PySide6.QtWidgets import QApplication
     _app = QApplication.instance() or QApplication(sys.argv)
 
