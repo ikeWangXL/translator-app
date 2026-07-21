@@ -4,6 +4,11 @@
 
 *A floating desktop translator for Windows: selection grab, screenshot OCR, and clipboard monitoring, with streaming translation via OpenAI-compatible API (cloud) or Ollama (local).*
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](https://www.python.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?logo=windows)](https://github.com/ikeWangXL/translator-app)
+[![Release](https://img.shields.io/github/v/release/ikeWangXL/translator-app?label=Release)](https://github.com/ikeWangXL/translator-app/releases)
+
 > ⚠️ 目前仅支持 Windows（依赖 DWM 亚克力特效、Win32 热键与剪贴板行为）。
 > *Windows-only for now (DWM acrylic, Win32 hotkeys & clipboard behavior).*
 
