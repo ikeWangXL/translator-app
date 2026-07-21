@@ -77,26 +77,34 @@ class IconButton(QPushButton):
 
 
 class DiamondLogo(QWidget):
-    """标题栏菱形标记"""
+    """标题栏应用图标标记（从 assets/icon.png 加载）"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(10, 10)
-        self._color = QColor(*PALETTES["dark"]["accent"][:3], 255)
+        self.setFixedSize(18, 18)
+        self._pixmap = None
+        self._load_icon()
 
-    def set_palette(self, palette):
-        self._color = QColor(*palette["accent"][:3], 255)
+    def _load_icon(self):
+        from pathlib import Path
+        from PySide6.QtGui import QPixmap
+        icon_path = Path(__file__).parent.parent / "assets" / "icon.png"
+        if icon_path.exists():
+            self._pixmap = QPixmap(str(icon_path)).scaled(
+                18, 18, Qt.AspectRatioMode.KeepScale, Qt.TransformationMode.SmoothTransformation
+            )
         self.update()
 
+    def set_palette(self, palette):
+        # 图标已自带颜色，主题切换无需重绘
+        pass
+
     def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.translate(5, 5)
-        p.rotate(45)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self._color)
-        p.drawRoundedRect(-3, -3, 6, 6, 1, 1)
-        p.end()
+        if self._pixmap and not self._pixmap.isNull():
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.drawPixmap(0, 0, self._pixmap)
+            p.end()
 
 
 class StatusDot(QWidget):
