@@ -100,6 +100,10 @@ class TranslationPipeline:
                 return
 
             result = "".join(parts).strip()
+            if not result:
+                logger.warning("[Pipeline] 翻译返回空结果")
+                bridge.translationResult.emit("错误：模型未返回翻译结果，请检查模型是否支持该语言对")
+                return
             bridge._last_translation = result
             bridge.translationResult.emit(result)
             self._save_history(text, result, source_lang, target_lang)

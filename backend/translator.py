@@ -246,7 +246,13 @@ class OllamaTranslator(Translator):
         self.config = Config()
 
     def _build_ollama_payload(self, text: str, target_lang: str, stream: bool) -> dict:
-        """构建 Ollama 聊天请求 payload（统一处理思考模式开关）"""
+        """构建 Ollama 聊天请求 payload（统一处理思考模式开关）
+
+        参数说明：
+        - think: false — Ollama 0.4+ 标准禁用推理链方式，对 Qwen/DeepSeek 模型有效
+        - num_predict: 2048 — 限制最大输出 token，防止长推理链导致超时
+        """
+        options: dict = {"temperature": 0.3, "num_predict": 2048}
         payload: dict = {
             "model": self.config.get("ollama_translate_model"),
             "messages": [
@@ -260,11 +266,11 @@ class OllamaTranslator(Translator):
                 }
             ],
             "stream": stream,
-            "options": {"temperature": 0.3},
+            "options": options,
         }
-        # 全局思考模式：默认关闭以加速翻译
+        # 思考模式：默认关闭（think: false 是 Ollama 0.4+ 标准禁用推理方式）
         if not self.config.get("enable_thinking", False):
-            payload["enable_thinking"] = False
+            payload["think"] = False
         return payload
 
     def translate(self, text: str, source_lang: str = "auto", target_lang: str = "zh-CN") -> str:
@@ -327,6 +333,7 @@ class OllamaTranslator(Translator):
                         obj = json.loads(line)
                     except json.JSONDecodeError:
                         continue
+                    # 只取 content；thinking 字段被忽略（由 think: false 抑制）
                     delta = obj.get("message", {}).get("content", "")
                     if delta:
                         yield delta
