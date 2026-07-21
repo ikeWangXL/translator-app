@@ -38,5 +38,6 @@ config.local.json
 tools/*.png
 update.md
 todolist.md
+OPEN_SOURCE_GUIDE.md
 __pycache__/
 .pytest_cache/
