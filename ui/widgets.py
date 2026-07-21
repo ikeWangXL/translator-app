@@ -7,7 +7,7 @@ Toast / InputEdit / InputWrap（可拖拽拉高）/ ResizeGrip
 
 from PySide6.QtCore import Qt, QTimer, Signal, QSize
 from PySide6.QtGui import (
-    QIcon, QPixmap, QPainter, QColor, QFont, QCursor, QPen,
+    QIcon, QPixmap, QPainter, QPainterPath, QColor, QFont, QCursor, QPen,
     QKeySequence, QGuiApplication, QPalette,
 )
 from PySide6.QtWidgets import QPushButton, QWidget, QLabel, QPlainTextEdit, QFrame, QVBoxLayout
@@ -77,34 +77,56 @@ class IconButton(QPushButton):
 
 
 class DiamondLogo(QWidget):
-    """标题栏应用图标标记（从 assets/icon.png 加载）"""
+    """标题栏图标标记 — 微型「翻译之桥」（随主题变色）"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(18, 18)
-        self._pixmap = None
-        self._load_icon()
-
-    def _load_icon(self):
-        from pathlib import Path
-        from PySide6.QtGui import QPixmap
-        icon_path = Path(__file__).parent.parent / "assets" / "icon.png"
-        if icon_path.exists():
-            self._pixmap = QPixmap(str(icon_path)).scaled(
-                18, 18, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-            )
-        self.update()
+        self._accent = QColor(*PALETTES["dark"]["accent"][:3], 255)
+        self._accent_hi = QColor(*PALETTES["dark"]["accent_hi"][:3], 255)
 
     def set_palette(self, palette):
-        # 图标已自带颜色，主题切换无需重绘
-        pass
+        self._accent = QColor(*palette["accent"][:3], 255)
+        self._accent_hi = QColor(*palette["accent_hi"][:3], 255)
+        self.update()
 
     def paintEvent(self, event):
-        if self._pixmap and not self._pixmap.isNull():
-            p = QPainter(self)
-            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            p.drawPixmap(0, 0, self._pixmap)
-            p.end()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+
+        # 桥拱（两条同色不同透明度弧线叠加，制造厚度感）
+        dark = QColor(self._accent); dark.setAlpha(180)
+        light = QColor(self._accent_hi)
+
+        for (color, sw) in ((dark, 2.5), (light, 1.0)):
+            pen = QPen(color)
+            pen.setWidthF(sw)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            bx = w * 0.1
+            by_base = h * 0.8
+            by_mid = h * 0.28
+            path = QPainterPath()
+            path.moveTo(bx, by_base)
+            path.cubicTo(bx, by_mid, w - bx, by_mid, w - bx, by_base)
+            p.drawPath(path)
+
+        # 拱心石菱形
+        cx, cy = w / 2.0, h * 0.4
+        r = w * 0.14
+        dia = QPainterPath()
+        dia.moveTo(cx, cy - r)
+        dia.lineTo(cx + r * 0.7, cy)
+        dia.lineTo(cx, cy + r * 0.55)
+        dia.lineTo(cx - r * 0.7, cy)
+        dia.closeSubpath()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(self._accent_hi)
+        p.drawPath(dia)
+
+        p.end()
 
 
 class StatusDot(QWidget):
