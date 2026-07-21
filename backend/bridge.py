@@ -26,14 +26,7 @@ from backend.document_parser import DocumentParser
 from backend.clipboard_monitor import ClipboardMonitor
 from backend.history import HistoryStore
 from backend.favorites import FavoritesStore
-
-
-def _cjk_ratio(text: str) -> float:
-    """文本中 CJK 汉字占比"""
-    if not text:
-        return 0.0
-    cjk = sum(1 for ch in text if "一" <= ch <= "鿿" or "㐀" <= ch <= "䶿")
-    return cjk / len(text)
+from backend.pipeline import TranslationPipeline
 
 
 class Bridge(QObject):
@@ -99,6 +92,9 @@ class Bridge(QObject):
         # 父窗口引用（用于文件对话框等）
         self._parent_widget = None
 
+        # 翻译管线编排
+        self._pipeline = TranslationPipeline(self)
+
         # 启动时恢复剪贴板自动监听
         if self.config.get("clipboard_auto", False):
             self._clipboard_monitor.start(auto_translate=True)
@@ -137,97 +133,8 @@ class Bridge(QObject):
             logger.info("[Bridge] 已发送取消信号给当前翻译")
 
     def _do_translate(self, text: str, source_lang: str, target_lang: str):
-        """后台执行流式翻译（并发安全：新请求自动取消旧请求）"""
-        # 取消上一个正在进行的翻译
-        self._cancel_current_translation()
-
-        # 创建新的取消事件
-        cancel = threading.Event()
-        self._cancel_event = cancel
-        self._translating = True
-
-        try:
-            if not self._translator:
-                self._init_translator()
-            if not self._translator:
-                self.translationResult.emit("错误：翻译引擎未初始化，请在设置中配置")
-                return
-
-            target_lang = self._resolve_smart_target(text, source_lang, target_lang)
-
-            parts = []
-            for delta in self._translator.translate_stream(text, source_lang, target_lang,
-                                                           cancel_event=cancel):
-                if cancel.is_set():
-                    logger.info("[Bridge] 翻译已被取消（新请求到达）")
-                    self.translationChunk.emit("[已取消]")
-                    return
-                parts.append(delta)
-                self.translationChunk.emit(delta)
-
-            if cancel.is_set():
-                return  # 在拼结果前就被取消了
-
-            result = "".join(parts).strip()
-            self._last_translation = result
-            self.translationResult.emit(result)
-            self._save_history(text, result, source_lang, target_lang)
-
-        except Exception as e:
-            if cancel.is_set():
-                return  # 取消失败静默忽略
-            error_msg = str(e)
-            logger.error(f"[Bridge] 翻译失败: {error_msg}")
-            self.errorOccurred.emit(error_msg)
-            self.translationResult.emit(f"翻译失败: {error_msg}")
-        finally:
-            self._translating = False
-
-    def _resolve_smart_target(self, text: str, source_lang: str, target_lang: str) -> str:
-        """
-        智能目标语言：源文已是目标语言时自动改用备用语言，避免「中译中」。
-        启发式规则：
-        - 显式指定了相同的源/目标语言 → 备用语言
-        - 目标是中文且文本 CJK 占比 > 20% → 备用语言
-        - 目标是英文且文本几乎无 CJK 且含拉丁字母 → 中文（备用语言为中文时用备用）
-        """
-        if not self.config.get("smart_target", True):
-            return target_lang
-        fallback = self.config.get("fallback_target_lang", "en")
-        # 备用语言可用（与目标不同）时才允许切向备用
-        fallback_ok = bool(fallback) and fallback != target_lang
-
-        if source_lang != "auto" and source_lang == target_lang:
-            if fallback_ok:
-                logger.info(f"[Bridge] 智能目标：源/目标同为 {target_lang}，改用 {fallback}")
-                return fallback
-            return target_lang
-
-        ratio = _cjk_ratio(text)
-        tl = target_lang.lower()
-        if tl.startswith("zh") and ratio > 0.2 and fallback_ok:
-            logger.info(f"[Bridge] 智能目标：文本已是中文（CJK {ratio:.0%}），改用 {fallback}")
-            return fallback
-        if tl == "en" and ratio < 0.02 and any("a" <= ch.lower() <= "z" for ch in text):
-            zh_fallback = fallback if fallback.lower().startswith("zh") else "zh-CN"
-            if zh_fallback != target_lang:
-                logger.info(f"[Bridge] 智能目标：文本已是英文，改用 {zh_fallback}")
-                return zh_fallback
-        return target_lang
-
-    def _save_history(self, source: str, target: str, source_lang: str, target_lang: str):
-        """保存历史记录（OCR 触发的翻译自动附带截图缩略图）"""
-        try:
-            if not source.strip() or not target.strip() or target.startswith("翻译失败"):
-                return
-            image = None
-            if self._last_ocr["text"] and source.strip() == self._last_ocr["text"].strip():
-                image = self._last_ocr["image"] or None
-                self._last_ocr = {"text": "", "image": ""}
-            self._history.add(source, target, source_lang, target_lang, image)
-            self.historyUpdated.emit()
-        except Exception as e:
-            logger.error(f"[Bridge] 保存历史失败: {e}")
+        """后台执行流式翻译（委托给 TranslationPipeline）"""
+        self._pipeline.execute(text, source_lang, target_lang)
 
     @Slot(result=str)
     def translateClipboard(self) -> str:
