@@ -106,7 +106,9 @@ DEFAULT_CONFIG = {
     "ollama_base_url": "http://localhost:11434",
     # 思考模式：启用后模型会先输出推理链再翻译（某些模型更准但明显更慢），默认关闭
     "enable_thinking": False,
-    # OCR 配置（视觉模型）
+    # OCR 引擎: "windows"（默认，系统自带零配置）/ "ollama"（视觉模型，质量更高）
+    "ocr_engine": "windows",
+    # Ollama OCR 配置（仅 ocr_engine=ollama 时使用）
     "ollama_ocr_model": "huihui_ai/qwen3-vl-abliterated:8b",
     # 语言偏好
     "source_lang": "auto",

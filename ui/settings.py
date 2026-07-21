@@ -161,7 +161,6 @@ class SettingsPanel(QWidget):
         for label_text, attr, placeholder in (
             ("服务地址", "inp_ol_url", "http://localhost:11434"),
             ("翻译模型", "inp_ol_translate", "llama3.2"),
-            ("OCR 视觉模型", "inp_ol_ocr", "qwen3-vl…"),
         ):
             lb = QLabel(label_text, self.ol_group)
             lb.setProperty("class", "groupLabel")
@@ -172,6 +171,29 @@ class SettingsPanel(QWidget):
             inp.setPlaceholderText(placeholder)
             setattr(self, attr, inp)
             ol.addWidget(inp)
+        # OCR 引擎开关（Windows 内置 OCR ↔ Ollama 视觉模型）
+        self.sw_ocr_ollama = self._switch_row(ol, self.ol_group, "启用 Ollama OCR")
+        hint_ocr = QLabel("关闭使用 Windows 自带 OCR（零配置）；开启使用 Ollama 视觉模型", self.ol_group)
+        hint_ocr.setProperty("class", "fieldHint")
+        hint_ocr.setWordWrap(True)
+        hint_ocr.setIndent(102)
+        ol.addWidget(hint_ocr)
+        # Ollama OCR 模型（仅开关开启时显示）
+        self.ocr_ol_wrap = QWidget(self.ol_group)
+        ocr_wrap_lay = QVBoxLayout(self.ocr_ol_wrap)
+        ocr_wrap_lay.setContentsMargins(0, 0, 0, 0)
+        ocr_wrap_lay.setSpacing(7)
+        lb = QLabel("OCR 视觉模型", self.ocr_ol_wrap)
+        lb.setProperty("class", "groupLabel")
+        ocr_wrap_lay.addWidget(lb)
+        self.inp_ol_ocr = QLineEdit(self.ocr_ol_wrap)
+        self.inp_ol_ocr.setProperty("class", "textInp")
+        self.inp_ol_ocr.setFont(_mono_font())
+        self.inp_ol_ocr.setPlaceholderText("qwen3-vl…")
+        ocr_wrap_lay.addWidget(self.inp_ol_ocr)
+        ol.addWidget(self.ocr_ol_wrap)
+        self.ocr_ol_wrap.setVisible(False)
+        self.sw_ocr_ollama.toggled.connect(self.ocr_ol_wrap.setVisible)
         form.addWidget(self.ol_group)
 
         # 快捷键
@@ -304,6 +326,10 @@ class SettingsPanel(QWidget):
         self.sw_clipboard.setChecked(bool(c.get("clipboard_auto", False)))
         self.sw_ontop.setChecked(c.get("always_on_top", True))
         self.sw_acrylic.setChecked(c.get("acrylic_effect", True))
+        # OCR 引擎开关
+        ocr_ollama = c.get("ocr_engine", "windows") == "ollama"
+        self.sw_ocr_ollama.setChecked(ocr_ollama)
+        self.ocr_ol_wrap.setVisible(ocr_ollama)
 
     def save(self):
         c = {
@@ -321,6 +347,7 @@ class SettingsPanel(QWidget):
             "smart_target": self.sw_smart.isChecked(),
             "enable_thinking": self.sw_thinking.isChecked(),
             "acrylic_effect": self.sw_acrylic.isChecked(),
+            "ocr_engine": "ollama" if self.sw_ocr_ollama.isChecked() else "windows",
             "source_lang": self.main_panel.source_lang,
             "target_lang": self.main_panel.target_lang,
         }
