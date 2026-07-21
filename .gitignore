@@ -37,3 +37,6 @@ config.local.json
 # Dev screenshots (tools/ dev artifacts)
 tools/*.png
 update.md
+todolist.md
+__pycache__/
+.pytest_cache/
