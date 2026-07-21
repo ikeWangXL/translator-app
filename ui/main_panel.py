@@ -689,8 +689,13 @@ class MainPanel(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         r = self.rect()
-        for overlay in (self.history_panel, self.settings_panel, self.lightbox):
-            overlay.setGeometry(r)
+        # 覆盖面板不遮挡标题栏，保留拖拽移动能力
+        body_rect = r.translated(0, 40)
+        body_rect.setHeight(r.height() - 40)
+        self.history_panel.setGeometry(body_rect)
+        self.settings_panel.setGeometry(body_rect)
+        # LightBox 全屏覆盖（图片查看器需要）
+        self.lightbox.setGeometry(r)
         self.grip.move(self.width() - self.grip.width() - 6,
                        self.height() - self.grip.height() - 6)
         self.grip.raise_()
