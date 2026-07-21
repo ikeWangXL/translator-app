@@ -37,7 +37,8 @@ from config import Config
 from utils import logger
 from backend.bridge import Bridge
 from ui.overlay import ScreenshotOverlay
-from ui.native import MainPanel, WINDOW_RADIUS, TINT_ALPHA
+from ui.main_panel import MainPanel
+from ui.theme import WINDOW_RADIUS, TINT_ALPHA
 
 # 全局快捷键（通过 pynput 实现）
 from pynput import keyboard as pynput_keyboard

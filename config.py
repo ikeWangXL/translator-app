@@ -21,14 +21,17 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 # 默认配置
 DEFAULT_CONFIG = {
     # 翻译引擎: "deepseek" 或 "ollama"
+    #   deepseek = OpenAI 兼容端点（通吃 DeepSeek / OpenAI / 通义 / 智谱 / Kimi / Groq …）
     "translation_engine": "deepseek",
-    # DeepSeek 配置
+    # 云端 API 配置（OpenAI 兼容协议，base_url + key + model 三要素）
     "deepseek_api_key": "",
     "deepseek_model": "deepseek-chat",
     "deepseek_base_url": "https://api.deepseek.com/v1",
     # Ollama 翻译配置
     "ollama_translate_model": "llama3.2",
     "ollama_base_url": "http://localhost:11434",
+    # 思考模式：启用后模型会先输出推理链再翻译（某些模型更准但明显更慢），默认关闭
+    "enable_thinking": False,
     # OCR 配置（视觉模型）
     "ollama_ocr_model": "huihui_ai/qwen3-vl-abliterated:8b",
     # 语言偏好

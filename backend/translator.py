@@ -69,16 +69,31 @@ class Translator(ABC):
         yield self.translate(text, source_lang, target_lang)
 
 
-class DeepSeekTranslator(Translator):
-    """DeepSeek API 翻译引擎"""
+class _OpenAICompatTranslator(Translator):
+    """OpenAI 兼容 API 翻译引擎（DeepSeek / OpenAI / 通义 / 智谱 / Kimi / Groq …）
 
-    def __init__(self):
+    通过 config key 前缀区分不同提供商：
+    - "deepseek" → deepseek_api_key / deepseek_base_url / deepseek_model
+    - "openai"   → openai_api_key   / openai_base_url   / openai_model
+    """
+
+    def __init__(self, prefix: str = "deepseek"):
         self.config = Config()
+        self._prefix = prefix
+
+    def _api_key(self) -> str:
+        return self.config.get(f"{self._prefix}_api_key") or ""
+
+    def _base_url(self) -> str:
+        return self.config.get(f"{self._prefix}_base_url") or ""
+
+    def _model(self) -> str:
+        return self.config.get(f"{self._prefix}_model") or ""
 
     def _build_prompt(self, text: str, source_lang: str, target_lang: str) -> str:
         """构造翻译 prompt"""
-        source_name = self._lang_name(source_lang)
-        target_name = self._lang_name(target_lang)
+        source_name = _lang_name(source_lang)
+        target_name = _lang_name(target_lang)
 
         if source_lang == "auto":
             return (
@@ -93,20 +108,16 @@ class DeepSeekTranslator(Translator):
                 f"{text}"
             )
 
-    def _lang_name(self, code: str) -> str:
-        """语言代码转中文名称"""
-        return _lang_name(code)
-
     def translate(self, text: str, source_lang: str = "auto", target_lang: str = "zh-CN") -> str:
         if not text.strip():
             return ""
 
-        api_key = self.config.get("deepseek_api_key")
+        api_key = self._api_key()
         if not api_key:
-            raise ValueError("DeepSeek API Key 未配置，请在设置中填写")
+            raise ValueError(f"{self._prefix.upper()} API Key 未配置，请在设置中填写")
 
-        base_url = self.config.get("deepseek_base_url")
-        model = self.config.get("deepseek_model")
+        base_url = self._base_url()
+        model = self._model()
 
         headers = {
             "Authorization": f"Bearer {api_key}",
@@ -126,7 +137,7 @@ class DeepSeekTranslator(Translator):
         }
 
         try:
-            logger.info(f"[DeepSeek] 翻译请求: {text[:50]}...")
+            logger.info(f"[{self._prefix}] 翻译请求: {text[:50]}...")
             resp = requests.post(
                 f"{base_url}/chat/completions",
                 headers=headers,
@@ -136,26 +147,27 @@ class DeepSeekTranslator(Translator):
             resp.raise_for_status()
             result = resp.json()
             translated = result["choices"][0]["message"]["content"].strip()
-            logger.info(f"[DeepSeek] 翻译完成: {translated[:50]}...")
+            logger.info(f"[{self._prefix}] 翻译完成: {translated[:50]}...")
             return translated
         except requests.exceptions.Timeout:
-            logger.error("[DeepSeek] 请求超时")
-            raise TimeoutError("DeepSeek API 请求超时，请检查网络连接")
+            logger.error(f"[{self._prefix}] 请求超时")
+            raise TimeoutError(f"{self._prefix} API 请求超时，请检查网络连接")
         except requests.exceptions.RequestException as e:
-            logger.error(f"[DeepSeek] 请求失败: {e}")
-            raise RuntimeError(f"DeepSeek API 请求失败: {e}")
+            logger.error(f"[{self._prefix}] 请求失败: {e}")
+            raise RuntimeError(f"{self._prefix} API 请求失败: {e}")
 
-    def translate_stream(self, text: str, source_lang: str = "auto", target_lang: str = "zh-CN"):
+    def translate_stream(self, text: str, source_lang: str = "auto", target_lang: str = "zh-CN",
+                         cancel_event=None):
         """流式翻译：SSE 逐段返回增量文本"""
         if not text.strip():
             return
 
-        api_key = self.config.get("deepseek_api_key")
+        api_key = self._api_key()
         if not api_key:
-            raise ValueError("DeepSeek API Key 未配置，请在设置中填写")
+            raise ValueError(f"{self._prefix.upper()} API Key 未配置，请在设置中填写")
 
-        base_url = self.config.get("deepseek_base_url")
-        model = self.config.get("deepseek_model")
+        base_url = self._base_url()
+        model = self._model()
 
         headers = {
             "Authorization": f"Bearer {api_key}",
@@ -176,7 +188,7 @@ class DeepSeekTranslator(Translator):
         }
 
         try:
-            logger.info(f"[DeepSeek] 流式翻译请求: {text[:50]}...")
+            logger.info(f"[{self._prefix}] 流式翻译请求: {text[:50]}...")
             with requests.post(
                 f"{base_url}/chat/completions",
                 headers=headers,
@@ -186,6 +198,10 @@ class DeepSeekTranslator(Translator):
             ) as resp:
                 resp.raise_for_status()
                 for line in resp.iter_lines(decode_unicode=True):
+                    if cancel_event and cancel_event.is_set():
+                        logger.info(f"[{self._prefix}] 翻译已被取消")
+                        resp.close()
+                        return
                     if not line or not line.startswith("data:"):
                         continue
                     data = line[5:].strip()
@@ -198,16 +214,29 @@ class DeepSeekTranslator(Translator):
                         continue
                     if delta:
                         yield delta
-            logger.info("[DeepSeek] 流式翻译完成")
+            logger.info(f"[{self._prefix}] 流式翻译完成")
         except requests.exceptions.Timeout:
-            logger.error("[DeepSeek] 请求超时")
-            raise TimeoutError("DeepSeek API 请求超时，请检查网络连接")
+            logger.error(f"[{self._prefix}] 请求超时")
+            raise TimeoutError(f"{self._prefix} API 请求超时，请检查网络连接")
         except requests.exceptions.RequestException as e:
-            logger.error(f"[DeepSeek] 请求失败: {e}")
-            raise RuntimeError(f"DeepSeek API 请求失败: {e}")
+            if cancel_event and cancel_event.is_set():
+                logger.info(f"[{self._prefix}] 翻译已被取消（连接关闭）")
+                return
+            logger.error(f"[{self._prefix}] 请求失败: {e}")
+            raise RuntimeError(f"{self._prefix} API 请求失败: {e}")
 
     def name(self) -> str:
-        return f"DeepSeek ({self.config.get('deepseek_model')})"
+        return f"{self._prefix.title()} ({self._model()})"
+
+
+class DeepSeekTranslator(_OpenAICompatTranslator):
+    """OpenAI 兼容端点翻译引擎（DeepSeek / OpenAI / 通义 / 智谱 / Kimi / Groq …）
+
+    通过 deepseek_* 配置键驱动，本质是标准 OpenAI Chat Completions 协议。
+    """
+
+    def __init__(self):
+        super().__init__("deepseek")
 
 
 class OllamaTranslator(Translator):
@@ -216,15 +245,10 @@ class OllamaTranslator(Translator):
     def __init__(self):
         self.config = Config()
 
-    def translate(self, text: str, source_lang: str = "auto", target_lang: str = "zh-CN") -> str:
-        if not text.strip():
-            return ""
-
-        base_url = self.config.get("ollama_base_url") or "http://localhost:11434"
-        model = self.config.get("ollama_translate_model")
-
-        payload = {
-            "model": model,
+    def _build_ollama_payload(self, text: str, target_lang: str, stream: bool) -> dict:
+        """构建 Ollama 聊天请求 payload（统一处理思考模式开关）"""
+        payload: dict = {
+            "model": self.config.get("ollama_translate_model"),
             "messages": [
                 {
                     "role": "user",
@@ -235,9 +259,21 @@ class OllamaTranslator(Translator):
                     ),
                 }
             ],
-            "stream": False,
+            "stream": stream,
             "options": {"temperature": 0.3},
         }
+        # 全局思考模式：默认关闭以加速翻译
+        if not self.config.get("enable_thinking", False):
+            payload["enable_thinking"] = False
+        return payload
+
+    def translate(self, text: str, source_lang: str = "auto", target_lang: str = "zh-CN") -> str:
+        if not text.strip():
+            return ""
+
+        base_url = self.config.get("ollama_base_url") or "http://localhost:11434"
+        model = self.config.get("ollama_translate_model")
+        payload = self._build_ollama_payload(text, target_lang, stream=False)
 
         try:
             logger.info(f"[Ollama] 翻译请求 ({model}): {text[:50]}...")
@@ -261,29 +297,15 @@ class OllamaTranslator(Translator):
             logger.error(f"[Ollama] 请求失败: {e}")
             raise RuntimeError(f"Ollama 翻译失败: {e}")
 
-    def translate_stream(self, text: str, source_lang: str = "auto", target_lang: str = "zh-CN"):
+    def translate_stream(self, text: str, source_lang: str = "auto", target_lang: str = "zh-CN",
+                         cancel_event=None):
         """流式翻译：NDJSON 逐段返回增量文本"""
         if not text.strip():
             return
 
         base_url = self.config.get("ollama_base_url") or "http://localhost:11434"
         model = self.config.get("ollama_translate_model")
-
-        payload = {
-            "model": model,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": (
-                        f"请将以下文本翻译成{_lang_name(target_lang)}。\n"
-                        f"只返回翻译结果，不要添加任何解释或额外内容。\n\n"
-                        f"{text}"
-                    ),
-                }
-            ],
-            "stream": True,
-            "options": {"temperature": 0.3},
-        }
+        payload = self._build_ollama_payload(text, target_lang, stream=True)
 
         try:
             logger.info(f"[Ollama] 流式翻译请求 ({model}): {text[:50]}...")
@@ -295,6 +317,10 @@ class OllamaTranslator(Translator):
             ) as resp:
                 resp.raise_for_status()
                 for line in resp.iter_lines(decode_unicode=True):
+                    if cancel_event and cancel_event.is_set():
+                        logger.info("[Ollama] 翻译已被取消")
+                        resp.close()
+                        return
                     if not line:
                         continue
                     try:
@@ -314,6 +340,9 @@ class OllamaTranslator(Translator):
             logger.error("[Ollama] 请求超时")
             raise TimeoutError("Ollama 请求超时，模型可能正在加载")
         except requests.exceptions.RequestException as e:
+            if cancel_event and cancel_event.is_set():
+                logger.info("[Ollama] 翻译已被取消（连接关闭）")
+                return
             logger.error(f"[Ollama] 请求失败: {e}")
             raise RuntimeError(f"Ollama 翻译失败: {e}")
 
@@ -324,7 +353,7 @@ class OllamaTranslator(Translator):
 def create_translator(engine: Optional[str] = None) -> Translator:
     """
     工厂方法：根据配置创建翻译引擎实例
-    :param engine: "deepseek" 或 "ollama"，None 则从配置读取
+    :param engine: "deepseek" / "openai" / "ollama"，None 则从配置读取
     """
     if engine is None:
         engine = Config().get("translation_engine", "deepseek")

@@ -11,9 +11,11 @@ import logging
 import sys
 from pathlib import Path
 
+from config import CONFIG_DIR
+
 # ---- 日志配置 ----
 
-LOG_DIR = Path.home() / ".translator-app" / "logs"
+LOG_DIR = CONFIG_DIR / "logs"
 
 
 def setup_logger(name: str = "TranslatorApp") -> logging.Logger:

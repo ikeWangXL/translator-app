@@ -11,6 +11,7 @@ ui/native.py 的原生控件直接调用这些方法（@Slot 可直接当普通�
 """
 
 import json
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -76,6 +77,10 @@ class Bridge(QObject):
         # 划词翻译还原剪贴板时的抑制文本（防止还原动作被监听器误判为新复制）
         self._suppress_clipboard: str = ""
 
+        # 并发保护：翻译互斥锁 + 取消事件
+        self._cancel_event: Optional[threading.Event] = None
+        self._translating: bool = False
+
         # 最近一次 OCR 的文本与图片路径（用于历史记录附带截图）
         self._last_ocr: dict = {"text": "", "image": ""}
 
@@ -117,11 +122,24 @@ class Bridge(QObject):
         logger.info(f"[Bridge] 收到翻译请求: {text[:50]}...")
 
         # 后台线程执行 HTTP 请求，不阻塞 UI
-        import threading
         threading.Thread(target=self._do_translate, args=(text, source_lang, target_lang), daemon=True).start()
 
+    def _cancel_current_translation(self):
+        """取消正在进行的翻译（如果存在），线程安全"""
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+            logger.info("[Bridge] 已发送取消信号给当前翻译")
+
     def _do_translate(self, text: str, source_lang: str, target_lang: str):
-        """后台执行流式翻译"""
+        """后台执行流式翻译（并发安全：新请求自动取消旧请求）"""
+        # 取消上一个正在进行的翻译
+        self._cancel_current_translation()
+
+        # 创建新的取消事件
+        cancel = threading.Event()
+        self._cancel_event = cancel
+        self._translating = True
+
         try:
             if not self._translator:
                 self._init_translator()
@@ -132,9 +150,17 @@ class Bridge(QObject):
             target_lang = self._resolve_smart_target(text, source_lang, target_lang)
 
             parts = []
-            for delta in self._translator.translate_stream(text, source_lang, target_lang):
+            for delta in self._translator.translate_stream(text, source_lang, target_lang,
+                                                           cancel_event=cancel):
+                if cancel.is_set():
+                    logger.info("[Bridge] 翻译已被取消（新请求到达）")
+                    self.translationChunk.emit("[已取消]")
+                    return
                 parts.append(delta)
                 self.translationChunk.emit(delta)
+
+            if cancel.is_set():
+                return  # 在拼结果前就被取消了
 
             result = "".join(parts).strip()
             self._last_translation = result
@@ -142,10 +168,14 @@ class Bridge(QObject):
             self._save_history(text, result, source_lang, target_lang)
 
         except Exception as e:
+            if cancel.is_set():
+                return  # 取消失败静默忽略
             error_msg = str(e)
             logger.error(f"[Bridge] 翻译失败: {error_msg}")
             self.errorOccurred.emit(error_msg)
             self.translationResult.emit(f"翻译失败: {error_msg}")
+        finally:
+            self._translating = False
 
     def _resolve_smart_target(self, text: str, source_lang: str, target_lang: str) -> str:
         """
@@ -440,7 +470,7 @@ class Bridge(QObject):
     def setEngine(self, engine: str):
         """
         JS 调用：切换翻译引擎
-        :param engine: "deepseek" 或 "ollama"
+        :param engine: "deepseek" / "openai" / "ollama"
         """
         if engine not in ("deepseek", "ollama"):
             self.errorOccurred.emit(f"未知的翻译引擎: {engine}")

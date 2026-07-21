@@ -11,11 +11,11 @@
 
 ## 功能特性 / Features
 
-- 🌐 **双翻译引擎**：DeepSeek API（云端）+ Ollama（本地模型），SSE / NDJSON 流式输出
+- 🌐 **双翻译引擎**：OpenAI 兼容 API（DeepSeek / OpenAI / 通义 / 智谱 / Kimi / Groq …）+ Ollama 本地模型，SSE / NDJSON 流式输出
 - 🖱️ **划词翻译**：模拟 Ctrl+C 抓取任意应用选中文本并即时翻译
 - 📷 **截图翻译**：区域截图 + Ollama 视觉模型 OCR 后翻译
 - 📋 **剪贴板监听**：自动监听剪贴板变化并翻译新文本
-- 📄 **文档解析**：支持 `.txt` / `.docx` / `.pdf`（python-docx / PyPDF2）
+- 📄 **文档翻译**：支持 `.txt`、`.docx`（Word）、`.pdf` 三种格式，解析后送入当前翻译引擎（所有引擎均支持）
 - 🕘 **历史记录**：最近 50 条，JSON 存储 + JPEG 缩略图
 - 🎨 **深色 / 浅色主题**，DWM 亚克力毛玻璃窗口
 - 🧷 **系统托盘**常驻、单实例互斥锁
@@ -46,6 +46,20 @@
 - 可选 Optional:
   - **DeepSeek API Key** — 云端翻译
   - **Ollama** — 本地翻译模型与截图 OCR 视觉模型
+
+## 支持的文件格式 / Supported File Formats
+
+文档翻译功能（点击「文档」按钮或在输入框 Ctrl+V 粘贴文件）支持以下格式：
+
+| 格式 | 扩展名 | 解析引擎 | 备注 |
+|---|---|---|---|
+| 纯文本 | `.txt` | 内置（UTF-8 / 系统编码回退） | 直接读取 |
+| Word 文档 | `.docx` | python-docx | 含表格文字提取 |
+| PDF | `.pdf` | PyPDF2 | 逐页提取文字 |
+
+> 文档解析在本地完成，与翻译引擎无关——无论选择 OpenAI 兼容端点还是 Ollama 均可使用。
+
+*Document parsing runs locally and is engine-agnostic — works with both OpenAI-compatible and Ollama backends.*
 
 ## 快速开始 / Quick Start
 
@@ -93,8 +107,9 @@ translator-app/
 
 ## 路线图 / Roadmap
 
-- [ ] OpenAI 兼容接口（任意 OpenAI-compatible endpoint）
-- [ ] QThreadPool + 任务取消机制
+- [x] OpenAI 兼容接口（任意 OpenAI-compatible endpoint）
+- [x] 任务取消机制（快速连续翻译自动打断旧请求）
+- [x] 思考模式开关（全局，默认关闭以加速翻译）
 - [ ] SQLite 历史存储（替代 JSON）
 - [ ] 字幕 / 文档批量翻译流水线
 - [ ] 界面国际化（i18n）
